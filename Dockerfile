@@ -91,7 +91,7 @@ RUN composer dump-autoload --no-dev --classmap-authoritative --no-interaction
 # -----------------------------------------------------------------------------
 # assets: compiled block JavaScript and CSS
 # -----------------------------------------------------------------------------
-FROM node:24-alpine AS assets
+FROM node:25-alpine AS assets
 WORKDIR /app
 
 COPY package.json package-lock.json ./
