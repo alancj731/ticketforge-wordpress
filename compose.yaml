@@ -100,7 +100,7 @@ services:
   #   make up-tools   then set the webhook URL to http://webhook-echo:8080/
   #   docker compose logs -f webhook-echo
   webhook-echo:
-    image: mendhak/http-https-echo:37
+    image: mendhak/http-https-echo:43
     profiles: ["tools"]
     environment:
       HTTP_PORT: 8080
