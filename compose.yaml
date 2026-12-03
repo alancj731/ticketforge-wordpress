@@ -1,0 +1,139 @@
+# =============================================================================
+# Local development stack:  `make up`  (or `docker compose up -d`)
+#
+#   web     Caddy        http://localhost:8080   static files + FastCGI to app
+#   app     PHP-FPM      your code, bind-mounted from this folder
+#   db      MariaDB      data persisted in the db-data volume
+#   redis   Redis        object cache
+#   mailpit Mailpit      http://localhost:8025   catches every outgoing email
+#   cron    WP-CLI loop  runs due WP-Cron events and background jobs every minute
+# =============================================================================
+name: ticketforge
+
+services:
+  app:
+    build:
+      context: .
+      target: dev
+      args:
+        UID: ${HOST_UID:-1000}
+        GID: ${HOST_GID:-1000}
+    image: ticketforge-dev:latest
+    volumes:
+      - ./:/var/www/html
+    environment:
+      XDEBUG_MODE: ${XDEBUG_MODE:-off}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "SCRIPT_NAME=/ping SCRIPT_FILENAME=/ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q pong"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  web:
+    image: caddy:2-alpine
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    environment:
+      SITE_ADDRESS: ":80"
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./web:/var/www/html/web:ro
+      - caddy-data:/data
+    depends_on:
+      app:
+        condition: service_healthy
+
+  db:
+    image: mariadb:11.8
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-wordpress}
+      MARIADB_USER: ${DB_USER:-wordpress}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-wordpress}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+    ports:
+      # Only reachable from your machine, for GUI clients (TablePlus, DBeaver...).
+      - "127.0.0.1:${DB_PORT:-3307}:3306"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025"
+
+  # A real scheduler instead of WP-Cron's "run jobs when someone visits" trick
+  # (DISABLE_WP_CRON=true in .env). Same image and code as app, different command.
+  cron:
+    image: ticketforge-dev:latest
+    command: ["sh", "docker/cron/run.sh"]
+    volumes:
+      - ./:/var/www/html
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Webhook receiver for development: prints every request it gets.
+  #   make up-tools   then set the webhook URL to http://webhook-echo:8080/
+  #   docker compose logs -f webhook-echo
+  webhook-echo:
+    image: mendhak/http-https-echo:37
+    profiles: ["tools"]
+    environment:
+      HTTP_PORT: 8080
+
+  # Front-end build (npm). Not started by `make up`: run `make assets` or `make assets-watch`.
+  node:
+    image: node:24-alpine
+    profiles: ["tools"]
+    working_dir: /app
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      npm_config_cache: /tmp/.npm
+    volumes:
+      - ./:/app
+
+  # End-to-end tests (Playwright). Its image ships the browsers, matching the
+  # @playwright/test version in package.json: update both together.
+  # Host networking lets the browser reach the site at the same URL you use
+  # (http://localhost:8080), which WordPress needs because it redirects to WP_HOME.
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    profiles: ["tools"]
+    network_mode: host
+    ipc: host # Chromium needs more shared memory than Docker's default 64 MB.
+    working_dir: /app
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      CI: ${CI:-}
+      HOME: /tmp
+      E2E_BASE_URL: ${E2E_BASE_URL:-http://localhost:8080}
+    volumes:
+      - ./:/app
+
+volumes:
+  db-data:
+  caddy-data:

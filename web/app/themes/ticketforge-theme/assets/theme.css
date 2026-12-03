@@ -1,0 +1,27 @@
+/*
+ * The few styles theme.json can't express. Keep this file small: if something can be a
+ * theme.json setting or a block style, put it there instead.
+ */
+
+/* Template parts and <main> sit flush against each other; sections bring their own padding. */
+.wp-site-blocks > * {
+	margin-block-start: 0;
+}
+
+/* Small uppercase label above headings. */
+.tf-eyebrow {
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+/* Feature cards on the landing page. */
+.tf-card {
+	height: 100%;
+	box-sizing: border-box;
+}
+
+/* Keyboard users must always see where focus is. */
+:where(.wp-site-blocks) :focus-visible {
+	outline-offset: 2px;
+}

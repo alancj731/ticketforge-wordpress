@@ -1,0 +1,33 @@
+# PHPStan finds bugs without running the code (wrong types, impossible conditions, typos).
+# phpstan/extension-installer automatically loads szepeviktor/phpstan-wordpress,
+# which teaches PHPStan about WordPress functions, hooks and globals.
+parameters:
+  level: 8
+  # Report code that would not work on every PHP version we support.
+  phpVersion:
+    min: 80300
+    max: 80499
+  tmpDir: .phpstan-cache
+  paths:
+    - config
+    - web/app/mu-plugins/ticketforge-site.php
+    - web/app/plugins/ticketforge/ticketforge.php
+    - web/app/plugins/ticketforge/src
+    - web/app/themes/ticketforge-theme/functions.php
+    - web/app/plugins/ticketforge/blocks
+    - web/app/plugins/ticketforge/templates
+  bootstrapFiles:
+    - vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
+  # Action Scheduler's public API (as_enqueue_async_action() and friends) lives in a
+  # Composer-installed plugin; scanning the file tells PHPStan those functions exist.
+  scanFiles:
+    - web/app/plugins/action-scheduler/functions.php
+  ignoreErrors:
+    # The WordPress stubs only accept literal strings in $wpdb->prepare(), to stop SQL
+    # being glued together from user input. TicketRepository builds its WHERE clause from
+    # fragments that were each prepare()d on their own, which is safe but not "literal".
+    # This is the one place we allow it; everywhere else the rule still applies.
+    -
+      identifier: argument.type
+      message: '#^Parameter \#1 \$query of method wpdb::prepare\(\) expects literal-string#'
+      path: web/app/plugins/ticketforge/src/Repository/TicketRepository.php

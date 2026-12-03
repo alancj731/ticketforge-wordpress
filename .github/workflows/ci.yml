@@ -1,0 +1,222 @@
+# =============================================================================
+# CI: runs on every pull request. Pushes to main and release tags run it through
+# deploy.yml (workflow_call), so nothing ships without passing these checks.
+# Jobs are independent where possible, so failures are reported side by side.
+# =============================================================================
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+# A newer push to the same branch cancels the older, now-irrelevant run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: CI only needs to read the repository.
+permissions:
+  contents: read
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }} · lint, analyse, unit tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.3", "8.4"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2, cs2pr
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-php${{ matrix.php }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php${{ matrix.php }}-
+
+      - name: Validate composer.json and composer.lock
+        run: composer validate --strict
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Check dependencies for known vulnerabilities
+        run: composer audit
+
+      - name: Coding standards (PHPCS + WPCS)
+        # cs2pr turns PHPCS output into inline annotations on the pull request.
+        run: vendor/bin/phpcs -q --report=checkstyle | cs2pr
+
+      - name: Static analysis (PHPStan)
+        run: composer analyse -- --error-format=github
+
+      - name: Unit tests
+        run: composer test
+
+  integration:
+    name: Integration tests · WordPress + MariaDB
+    runs-on: ubuntu-latest
+    # A throwaway MariaDB container, started before the steps and reachable on localhost.
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_DATABASE: wordpress_test
+          MARIADB_USER: wordpress
+          MARIADB_PASSWORD: wordpress
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      # Read by tests/wp-tests-config.php.
+      WP_TESTS_DB_HOST: 127.0.0.1:3306
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mysqli
+          coverage: none
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-php8.4-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php8.4-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Integration tests
+        run: composer test:integration
+
+  js:
+    name: Blocks · lint and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm # Caches ~/.npm, keyed on package-lock.json.
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint JavaScript
+        run: npm run lint:js
+
+      - name: Lint styles
+        run: npm run lint:css
+
+      - name: Build blocks
+        run: npm run build
+
+      - name: Check the build produced a block manifest
+        run: test -f web/app/plugins/ticketforge/build/blocks/blocks-manifest.php
+
+  e2e:
+    name: End-to-end · Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Only worth the ~3 minutes once the fast checks pass.
+    needs: [php, js]
+    steps:
+      - uses: actions/checkout@v7
+
+      # The same commands you run locally: the whole stack in Docker, so CI tests
+      # exactly what `make install` builds on your machine.
+      - name: Create .env
+        run: make env
+
+      - name: Start the stack and install WordPress
+        run: make install
+
+      - name: Wait until healthy
+        run: curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/wp-json/ticketforge/v1/health
+
+      - name: Run Playwright
+        run: make e2e
+        env:
+          CI: "true"
+
+      # Traces, screenshots and videos of failed tests. Download the artifact and run
+      # `npx playwright show-report` (or drop a trace on trace.playwright.dev).
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+
+  docker:
+    name: Docker · build production images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Build only (no push): proves the Dockerfile works for every PR. Layers are cached
+      # in GitHub's cache, so unchanged stages (PHP extensions, composer, npm) are reused.
+      - name: Build app image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: app
+          tags: ticketforge-app:ci
+          load: true
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,scope=app,mode=max
+
+      - name: Build web image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: web
+          tags: ticketforge-web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      - name: Smoke test the app image
+        run: |
+          docker run --rm ticketforge-app:ci php -v
+          docker run --rm ticketforge-app:ci php -m | grep -qx redis
+          docker run --rm ticketforge-app:ci sh -c 'test "$(id -u)" != 0'
+
+      # Known vulnerabilities in OS packages and dependencies. Reported, not blocking:
+      # a fix often needs an upstream image release, and a red CI you can't fix teaches
+      # people to ignore red CI.
+      - name: Scan for vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        continue-on-error: true
+        with:
+          image-ref: ticketforge-app:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true

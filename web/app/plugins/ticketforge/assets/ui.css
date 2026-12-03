@@ -1,0 +1,173 @@
+/*
+ * Shared front-end UI for Ticketforge blocks: badges, forms, tables, notices.
+ * Registered as the "ticketforge-ui" style and listed in each block.json, so WordPress
+ * loads it once, and only on pages that contain one of our blocks.
+ */
+
+.tf-muted {
+	color: var(--wp--preset--color--muted, #5c6573);
+}
+
+/* Status badges */
+.tf-badge {
+	display: inline-block;
+	padding: 0.1rem 0.55rem;
+	border-radius: 999px;
+	color: #fff;
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	white-space: nowrap;
+	background: var(--wp--preset--color--status-todo, #64748b);
+}
+.tf-badge--in_progress { background: var(--wp--preset--color--status-progress, #2563eb); }
+.tf-badge--in_review { background: var(--wp--preset--color--status-review, #9333ea); }
+.tf-badge--done { background: var(--wp--preset--color--status-done, #15803d); }
+
+/* Priority: a coloured marker before the label */
+.tf-priority {
+	font-size: 0.8125rem;
+	white-space: nowrap;
+}
+.tf-priority::before {
+	display: inline-block;
+	width: 0.55rem;
+	height: 0.55rem;
+	margin-inline-end: 0.35rem;
+	border-radius: 2px;
+	background: currentcolor;
+	content: "";
+}
+.tf-priority--highest { color: #b91c1c; }
+.tf-priority--high { color: #c2410c; }
+.tf-priority--medium { color: #a16207; }
+.tf-priority--low { color: #15803d; }
+.tf-priority--lowest { color: #0e7490; }
+
+.tf-chip {
+	display: inline-block;
+	margin: 0 0.25rem 0 0;
+	padding: 0 0.45rem;
+	border-radius: 4px;
+	background: var(--wp--preset--color--surface, #f5f6f8);
+	color: var(--wp--preset--color--muted, #5c6573);
+	font-size: 0.75rem;
+}
+
+/* Notices */
+.tf-notice {
+	padding: 0.75rem 1rem;
+	border-radius: 8px;
+	background: var(--wp--preset--color--surface, #f5f6f8);
+}
+.tf-notice--error {
+	border-inline-start: 4px solid var(--wp--preset--color--danger, #c81e1e);
+	background: #fdf2f2;
+	color: #7f1d1d;
+}
+.tf-notice ul {
+	margin: 0;
+	padding-inline-start: 1.1rem;
+}
+
+/* Forms */
+.tf-form,
+.tf-filters {
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+}
+.tf-filters {
+	flex-flow: row wrap;
+	align-items: flex-end;
+}
+.tf-form label,
+.tf-filters label {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+.tf-form__row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.85rem;
+}
+.tf-form input[type="text"],
+.tf-form textarea,
+.tf-form select,
+.tf-filters input,
+.tf-filters select,
+.tf-card select {
+	box-sizing: border-box;
+	padding: 0.45rem 0.6rem;
+	border: 1px solid #c3c8d0;
+	border-radius: 6px;
+	background: #fff;
+	color: inherit;
+	font: inherit;
+	font-weight: 400;
+}
+.tf-filters__search input {
+	min-width: 14rem;
+}
+.tf-filters__actions {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+}
+.tf-button {
+	padding: 0.35rem 0.8rem;
+	border: 1px solid var(--wp--preset--color--primary, #3451d1);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--wp--preset--color--primary, #3451d1);
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+.tf-button:hover {
+	background: var(--wp--preset--color--primary-soft, #e8ecfc);
+}
+
+/* Tables */
+.tf-table-wrap {
+	overflow-x: auto;
+}
+.tf-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9375rem;
+}
+.tf-table th,
+.tf-table td {
+	padding: 0.6rem 0.5rem;
+	border-bottom: 1px solid var(--wp--preset--color--line, #e2e5ea);
+	text-align: start;
+	vertical-align: top;
+}
+.tf-table th {
+	white-space: nowrap;
+	color: var(--wp--preset--color--muted, #5c6573);
+	font-size: 0.75rem;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+.tf-table__key {
+	font-family: var(--wp--preset--font-family--mono, monospace);
+	white-space: nowrap;
+}
+.tf-pagination {
+	display: flex;
+	justify-content: space-between;
+	margin-block-start: 1rem;
+}
+.tf-form > button {
+	align-self: flex-start;
+}
+/* Status, priority, assignee and date columns stay on one line. */
+.tf-table td:nth-child(n+3) {
+	white-space: nowrap;
+}

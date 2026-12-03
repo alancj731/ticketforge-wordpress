@@ -1,0 +1,92 @@
+# =============================================================================
+# Reusable deploy job (called by deploy.yml): copy the deploy files to the server
+# over SSH and run deploy/scripts/deploy.sh there with the release's image tag.
+# =============================================================================
+name: Deploy to server
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      image_tag:
+        type: string
+        required: true
+      host:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  deploy:
+    name: ${{ inputs.environment }} ← ${{ inputs.image_tag }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Environment protection rules apply here: required reviewers on production make
+    # this job wait for approval, and environment secrets become available.
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.SITE_URL }}
+    # Never run two deploys against the same server at once; queue instead of cancelling.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      HOST: ${{ inputs.host }}
+      TAG: ${{ inputs.image_tag }}
+      SSH_USER: ${{ vars.SSH_USER || 'deploy' }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/ticketforge' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Inputs are passed through environment variables, never pasted into the script
+      # with ${{ }}, so a crafted tag can't inject shell commands. Then validated.
+      - name: Validate inputs
+        run: |
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]{1,128}$ ]] || { echo "::error::Invalid image tag: $TAG"; exit 1; }
+          [[ "$HOST" =~ ^[A-Za-z0-9.:-]+$ ]] || { echo "::error::Invalid host"; exit 1; }
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          [[ -n "$SSH_PRIVATE_KEY" && -n "$SSH_KNOWN_HOSTS" ]] || {
+            echo "::error::Set the SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS secrets on the ${{ inputs.environment }} environment"
+            exit 1
+          }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" >~/.ssh/id_ed25519
+          # Pinned host keys (ssh-keyscan output saved once): connecting to an
+          # impostor server fails instead of handing it our images and secrets.
+          printf '%s\n' "$SSH_KNOWN_HOSTS" >~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Upload compose file and scripts
+        run: scp -q deploy/compose.prod.yml deploy/scripts/*.sh "$SSH_USER@$HOST:$DEPLOY_PATH/"
+
+      # The workflow token can read this repository's packages for the duration of
+      # the job; the server logs out again when the deploy finishes.
+      - name: Let the server pull from GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # shellcheck disable=SC2029 # Expanding here, on the runner, is the intent.
+          printf '%s' "$GHCR_TOKEN" | ssh "$SSH_USER@$HOST" "docker login ghcr.io -u '${GITHUB_ACTOR}' --password-stdin"
+
+      - name: Deploy
+        run: |
+          # shellcheck disable=SC2029 # Validated values, expanded on the runner on purpose.
+          ssh "$SSH_USER@$HOST" "cd '$DEPLOY_PATH' && ./deploy.sh '$TAG'"
+
+      - name: Log the server out of GHCR
+        if: always()
+        run: ssh "$SSH_USER@$HOST" "docker logout ghcr.io" || true
+
+      - name: Summary
+        if: success()
+        run: echo "Deployed \`$TAG\` to **${{ inputs.environment }}** ($HOST)." >>"$GITHUB_STEP_SUMMARY"

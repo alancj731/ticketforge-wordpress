@@ -1,0 +1,103 @@
+# =============================================================================
+# Production stack. On the server this file lives next to a .env file
+# (see .env.production.example) and runs pre-built images from the registry:
+#
+#   docker compose -f compose.prod.yml --env-file .env up -d
+#
+# Nothing here builds code or mounts source: the images are the release.
+#   web    Caddy: HTTPS (automatic Let's Encrypt), static files, FastCGI to app
+#   app    PHP-FPM with the code baked in
+#   cron   same image as app, runs WP-Cron + background jobs every minute
+#   db     MariaDB (data in a named volume; see deploy/scripts/backup.sh)
+#   redis  object cache (memory only: safe to lose)
+# =============================================================================
+# Deliberately not "ticketforge" (the dev stack's name): Compose treats containers with
+# the same project name as one stack, so trying this file on your laptop would replace
+# your dev containers. Override with COMPOSE_PROJECT_NAME to run several copies.
+name: ticketforge-prod
+
+x-app: &app
+  image: ${APP_IMAGE:-ghcr.io/your-name/ticketforge-app}:${IMAGE_TAG:-latest}
+  env_file: .env
+  restart: unless-stopped
+  volumes:
+    - uploads:/var/www/html/web/app/uploads
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/your-name/ticketforge-web}:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp" # HTTP/3
+    environment:
+      # A domain name gives automatic HTTPS; ":80" serves plain HTTP (local testing).
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env, e.g. tickets.example.com}
+    volumes:
+      - uploads:/var/www/html/web/app/uploads:ro
+      - caddy-data:/data # TLS certificates: keep them, or Let's Encrypt rate limits bite.
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *logging
+
+  app:
+    <<: *app
+
+  cron:
+    <<: *app
+    command: ["sh", "docker/cron/run.sh"]
+    # The FPM ping healthcheck from the image doesn't apply to the cron loop.
+    healthcheck:
+      disable: true
+    depends_on:
+      app:
+        condition: service_healthy
+
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_NAME}
+      MARIADB_USER: ${DB_USER}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_AUTO_UPGRADE: "1" # Upgrade system tables when the image's minor version changes.
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    logging: *logging
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+volumes:
+  uploads:
+  db-data:
+  caddy-data:
+  caddy-config:

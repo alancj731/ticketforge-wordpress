@@ -1,0 +1,135 @@
+# =============================================================================
+# Continuous delivery.
+#
+#   push to main      CI -> build & push images -> deploy to staging
+#   push tag v1.2.3   CI -> build & push images -> deploy to production (after approval)
+#   run manually      deploy an EXISTING image tag to an environment (rollback,
+#                     or redeploy) without rebuilding anything
+#
+# Images go to GitHub Container Registry as ghcr.io/<owner>/ticketforge-{app,web}, tagged
+# with the commit (sha-1a2b3c4, immutable: what gets deployed), the branch (main) and
+# the version (1.2.3, 1.2) for releases.
+#
+# Deploy jobs are skipped until you configure a server (see GUIDE.md, step 14):
+#   repository variables  STAGING_HOST, PRODUCTION_HOST
+#   per environment       secrets SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS
+#                         variables SITE_URL, SSH_USER (deploy), DEPLOY_PATH (/opt/ticketforge)
+#   production            Settings → Environments → production → Required reviewers
+# =============================================================================
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        required: true
+      image_tag:
+        description: Existing image tag, e.g. sha-1a2b3c4 (see the repository's Packages page)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    name: Build and push images
+    needs: ci
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # Push to ghcr.io with the workflow's own token: no extra secret.
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    strategy:
+      matrix:
+        target: [app, web]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Release tag
+        id: release
+        run: echo "tag=sha-${GITHUB_SHA::7}" >>"$GITHUB_OUTPUT"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/ticketforge-${{ matrix.target }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,scope=${{ matrix.target }},mode=max
+          provenance: true # Signed record of how and where the image was built.
+
+  staging:
+    needs: images
+    if: github.ref == 'refs/heads/main' && vars.STAGING_HOST != ''
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy-to-server.yml
+    with:
+      environment: staging
+      image_tag: ${{ needs.images.outputs.tag }}
+      host: ${{ vars.STAGING_HOST }}
+    secrets: inherit
+
+  production:
+    needs: images
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PRODUCTION_HOST != ''
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy-to-server.yml
+    with:
+      environment: production
+      image_tag: ${{ needs.images.outputs.tag }}
+      host: ${{ vars.PRODUCTION_HOST }}
+    secrets: inherit
+
+  manual:
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy-to-server.yml
+    with:
+      environment: ${{ inputs.environment }}
+      image_tag: ${{ inputs.image_tag }}
+      host: ${{ inputs.environment == 'production' && vars.PRODUCTION_HOST || vars.STAGING_HOST }}
+    secrets: inherit

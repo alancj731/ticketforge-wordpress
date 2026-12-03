@@ -1,0 +1,45 @@
+# Caddy serves static files directly and hands PHP requests to PHP-FPM.
+#
+# SITE_ADDRESS decides how it listens:
+#   ":80"                -> plain HTTP (local development, behind docker port mapping)
+#   "tickets.example.com" -> automatic HTTPS with Let's Encrypt (production)
+
+{
+	# Trust X-Forwarded-* headers only from private networks (e.g. a load balancer).
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+{$SITE_ADDRESS::80} {
+	root * /var/www/html/web
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# Browsers ignore HSTS on plain-HTTP responses, so this is safe in development.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-X-Powered-By
+	}
+
+	# Things that must never be served.
+	@blocked {
+		path /xmlrpc.php
+		path /wp/wp-config-sample.php /wp/readme.html /wp/license.txt
+		path /app/uploads/*.php
+		path */.*
+		path *.sql *.log *.sh
+	}
+	respond @blocked 404
+
+	# Long browser caching for static assets (WordPress versions its URLs with ?ver=).
+	@static path *.css *.js *.mjs *.svg *.png *.jpg *.jpeg *.gif *.webp *.avif *.ico *.woff2
+	header @static Cache-Control "public, max-age=2592000"
+
+	php_fastcgi {$PHP_FPM_ADDRESS:app:9000}
+	file_server
+}

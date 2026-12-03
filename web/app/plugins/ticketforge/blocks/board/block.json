@@ -1,0 +1,24 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ticketforge/board",
+	"version": "0.1.0",
+	"title": "Ticket board",
+	"category": "ticketforge",
+	"icon": "columns",
+	"description": "Kanban board of a project's tickets. Drag cards between columns to change their status.",
+	"keywords": [ "kanban", "tickets", "project" ],
+	"textdomain": "ticketforge",
+	"attributes": {
+		"project": { "type": "string", "default": "" }
+	},
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ],
+		"interactivity": true
+	},
+	"editorScript": "file:./index.js",
+	"viewScriptModule": "file:./view.js",
+	"style": [ "file:./style-index.css", "ticketforge-ui" ],
+	"render": "file:./render.php"
+}

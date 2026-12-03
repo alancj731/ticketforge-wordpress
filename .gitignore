@@ -1,0 +1,53 @@
+# ---------------------------------------------------------------------------
+# Secrets & local environment
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!/deploy/.env.production.example
+
+# ---------------------------------------------------------------------------
+# Composer-managed WordPress (never commit what Composer installs)
+# ---------------------------------------------------------------------------
+/vendor/
+/web/wp/
+/web/app/plugins/*
+!/web/app/plugins/.gitkeep
+!/web/app/plugins/ticketforge/
+/web/app/mu-plugins/*/
+/web/app/themes/*
+!/web/app/themes/.gitkeep
+!/web/app/themes/ticketforge-theme/
+/web/app/upgrade/
+/web/app/uploads/*
+!/web/app/uploads/.gitkeep
+/web/app/cache/
+/web/app/object-cache.php
+/web/app/debug.log
+
+# ---------------------------------------------------------------------------
+# Front-end build output & tooling caches
+# ---------------------------------------------------------------------------
+/node_modules/
+/web/app/plugins/ticketforge/build/
+/.phpunit.cache/
+/.phpunit.result.cache
+/.phpcs-cache
+/.phpstan-cache/
+/test-results/
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/
+/tests/e2e/.auth/
+/.playwright-mcp/
+
+# ---------------------------------------------------------------------------
+# OS / editors
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.log

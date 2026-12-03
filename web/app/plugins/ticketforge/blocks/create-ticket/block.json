@@ -1,0 +1,21 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ticketforge/create-ticket",
+	"version": "0.1.0",
+	"title": "Create ticket",
+	"category": "ticketforge",
+	"icon": "plus-alt",
+	"description": "A form for filing a new ticket.",
+	"textdomain": "ticketforge",
+	"attributes": {
+		"project": { "type": "string", "default": "" }
+	},
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ]
+	},
+	"editorScript": "file:./index.js",
+	"style": [ "file:./style-index.css", "ticketforge-ui" ],
+	"render": "file:./render.php"
+}

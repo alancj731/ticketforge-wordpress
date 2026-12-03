@@ -1,0 +1,23 @@
+# Keep the Docker build context small and free of secrets.
+.git
+.github
+.env
+.env.*
+!.env.example
+node_modules
+vendor
+web/wp
+web/app/uploads
+web/app/plugins/*
+!web/app/plugins/ticketforge
+web/app/themes/*
+!web/app/themes/ticketforge-theme
+web/app/plugins/ticketforge/build
+test-results
+playwright-report
+.phpunit.cache
+.phpstan-cache
+*.log
+web/app/object-cache.php
+.playwright-mcp
+tests

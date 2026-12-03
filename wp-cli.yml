@@ -1,0 +1,2 @@
+# Tells WP-CLI where WordPress core lives in our Bedrock-style layout.
+path: web/wp

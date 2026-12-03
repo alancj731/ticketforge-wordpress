@@ -1,0 +1,11 @@
+/*
+Theme Name: Ticketforge
+Author: Ticketforge contributors
+Description: Block theme for the Ticketforge issue tracker. Design tokens live in theme.json, layouts in templates/, and the interactive parts are dynamic blocks provided by the Ticketforge plugin.
+Requires at least: 7.0
+Tested up to: 7.1
+Requires PHP: 8.3
+Version: 0.1.0
+License: MIT
+Text Domain: ticketforge-theme
+*/

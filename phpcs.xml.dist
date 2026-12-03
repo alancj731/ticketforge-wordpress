@@ -1,0 +1,120 @@
+<?xml version="1.0"?>
+<ruleset name="Ticketforge">
+	<description>Ticketforge coding standards: WordPress Coding Standards with a few modern-PHP adjustments.</description>
+
+	<!-- What to scan. Each new code location is added here as the project grows. -->
+	<file>config</file>
+	<file>web/app/mu-plugins/ticketforge-site.php</file>
+	<file>web/app/plugins/ticketforge</file>
+	<file>web/app/themes/ticketforge-theme</file>
+	<file>tests</file>
+
+	<exclude-pattern>*/vendor/*</exclude-pattern>
+	<exclude-pattern>*/node_modules/*</exclude-pattern>
+	<exclude-pattern>*/build/*</exclude-pattern>
+
+	<arg name="extensions" value="php"/>
+	<arg name="cache" value=".phpcs-cache"/>
+	<arg name="parallel" value="8"/>
+	<arg name="colors"/>
+	<arg value="sp"/>
+
+	<!-- Minimum WordPress version we support (used by sniffs that flag deprecated functions). -->
+	<config name="minimum_wp_version" value="7.0"/>
+
+	<!-- WordPress = WordPress-Core + WordPress-Docs + WordPress-Extra. -->
+	<rule ref="WordPress">
+		<!-- We prefer modern short array syntax: [] instead of array(). -->
+		<exclude name="Universal.Arrays.DisallowShortArraySyntax"/>
+		<!--
+			Docblocks use PHPStan generics such as list<string> or array<string, int>,
+			which this sniff can't compare with native types. PHPStan checks types properly.
+		-->
+		<exclude name="Squiz.Commenting.FunctionComment.IncorrectTypeHint"/>
+		<!-- "//end if" comments after long blocks are noise in modern editors. -->
+		<exclude name="Squiz.Commenting.LongConditionClosingComment"/>
+	</rule>
+	<rule ref="Generic.Arrays.DisallowLongArraySyntax"/>
+
+	<!--
+		Exception messages are escaped where they are displayed (admin notices, REST responses),
+		not where they are thrown.
+	-->
+	<rule ref="WordPress.Security.EscapeOutput">
+		<exclude name="WordPress.Security.EscapeOutput.ExceptionNotEscaped"/>
+	</rule>
+
+	<!-- Our hook names use "/" as a namespace separator: ticketforge/ticket/created. -->
+	<rule ref="WordPress.NamingConventions.ValidHookName">
+		<properties>
+			<property name="additionalWordDelimiters" value="/"/>
+		</properties>
+	</rule>
+
+	<!-- Every translatable string must use our text domains (plugin and theme). -->
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="ticketforge"/>
+				<element value="ticketforge-theme"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!-- Block render.php files are included inside a function: $page, $comment... are local there. -->
+	<rule ref="WordPress.WP.GlobalVariablesOverride">
+		<exclude-pattern>*/blocks/*/render.php</exclude-pattern>
+	</rule>
+
+	<!-- Global functions, hooks and constants we declare must be prefixed. -->
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="ticketforge"/>
+				<element value="Ticketforge"/>
+			</property>
+		</properties>
+		<!-- config/ is not plugin code: Bedrock-style config files use plain globals on purpose. -->
+		<exclude-pattern>config/*</exclude-pattern>
+		<!-- Tests call core hooks and reset core globals on purpose. -->
+		<exclude-pattern>tests/*</exclude-pattern>
+		<!-- Block render.php files run inside a function WordPress calls: their variables are local. -->
+		<exclude-pattern>*/blocks/*/render.php</exclude-pattern>
+		<!-- Email templates are loaded by load_template(), inside a function, too. -->
+		<exclude-pattern>*/templates/emails/*</exclude-pattern>
+	</rule>
+
+	<!-- Our custom capabilities, so typos in current_user_can() calls are still caught. -->
+	<rule ref="WordPress.WP.Capabilities">
+		<properties>
+			<property name="custom_capabilities" type="array">
+				<element value="tf_view_tickets"/>
+				<element value="tf_transition_tickets"/>
+				<element value="tf_assign_tickets"/>
+				<element value="manage_tf_projects"/>
+				<element value="tf_manage_settings"/>
+				<element value="tf_transition_ticket"/>
+				<element value="tf_assign_ticket"/>
+				<element value="tf_comment_ticket"/>
+				<element value="create_tf_tickets"/>
+				<element value="edit_tf_tickets"/>
+				<element value="edit_others_tf_tickets"/>
+				<element value="delete_tf_tickets"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!-- Class files follow PSR-4 naming (Plugin.php), not WordPress's class-plugin.php. -->
+	<rule ref="WordPress.Files.FileName">
+		<exclude-pattern>*/src/*</exclude-pattern>
+		<exclude-pattern>tests/*</exclude-pattern>
+	</rule>
+
+	<!-- Tests: relax documentation rules, test method names are their own docs. -->
+	<rule ref="Squiz.Commenting">
+		<exclude-pattern>tests/*</exclude-pattern>
+	</rule>
+	<rule ref="Generic.Commenting.DocComment.MissingShort">
+		<exclude-pattern>tests/*</exclude-pattern>
+	</rule>
+</ruleset>

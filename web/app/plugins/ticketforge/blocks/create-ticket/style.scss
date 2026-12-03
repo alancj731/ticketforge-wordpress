@@ -1,0 +1,29 @@
+// The form opens as a dropdown panel under the button, so it doesn't push the
+// surrounding layout around.
+.tf-create {
+	position: relative;
+
+	> summary {
+		display: inline-block;
+		cursor: pointer;
+		list-style: none;
+
+		&::-webkit-details-marker {
+			display: none;
+		}
+	}
+
+	&__form {
+		position: absolute;
+		inset-inline-end: 0;
+		z-index: 20;
+		box-sizing: border-box;
+		width: min(36rem, 92vw);
+		margin-block-start: 0.5rem;
+		padding: 1.25rem;
+		border: 1px solid var(--wp--preset--color--line, #e2e5ea);
+		border-radius: 10px;
+		background: var(--wp--preset--color--base, #fff);
+		box-shadow: 0 12px 32px rgb(0 0 0 / 15%);
+	}
+}

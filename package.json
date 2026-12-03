@@ -1,0 +1,29 @@
+{
+  "name": "ticketforge",
+  "private": true,
+  "description": "Front-end build for Ticketforge blocks (Interactivity API + block editor).",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "wp-scripts build --webpack-src-dir=web/app/plugins/ticketforge/blocks --output-path=web/app/plugins/ticketforge/build/blocks --experimental-modules --blocks-manifest",
+    "start": "wp-scripts start --webpack-src-dir=web/app/plugins/ticketforge/blocks --output-path=web/app/plugins/ticketforge/build/blocks --experimental-modules --blocks-manifest",
+    "lint:js": "wp-scripts lint-js web/app/plugins/ticketforge/blocks tests/e2e playwright.config.ts",
+    "lint:css": "wp-scripts lint-style \"web/app/plugins/ticketforge/blocks/**/*.scss\"",
+    "format": "wp-scripts format web/app/plugins/ticketforge/blocks tests/e2e playwright.config.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@wordpress/interactivity": "^8.3.0",
+    "@wordpress/interactivity-router": "^3.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@wordpress/block-editor": "^20.2.0",
+    "@wordpress/blocks": "^17.3.0",
+    "@wordpress/components": "^45.1.0",
+    "@wordpress/i18n": "^7.3.0",
+    "@wordpress/scripts": "^37.3.0"
+  }
+}

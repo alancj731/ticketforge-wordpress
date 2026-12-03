@@ -1,0 +1,20 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ticketforge/ticket-details",
+	"version": "0.1.0",
+	"title": "Ticket details",
+	"category": "ticketforge",
+	"icon": "info-outline",
+	"description": "Status, priority, people and dates of the current ticket, with quick status changes.",
+	"textdomain": "ticketforge",
+	"attributes": {},
+	"usesContext": [ "postId", "postType" ],
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ]
+	},
+	"editorScript": "file:./index.js",
+	"style": [ "file:./style-index.css", "ticketforge-ui" ],
+	"render": "file:./render.php"
+}
