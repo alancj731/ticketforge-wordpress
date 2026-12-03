@@ -107,7 +107,7 @@ services:
 
   # Front-end build (npm). Not started by `make up`: run `make assets` or `make assets-watch`.
   node:
-    image: node:24-alpine
+    image: node:25-alpine
     profiles: ["tools"]
     working_dir: /app
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
