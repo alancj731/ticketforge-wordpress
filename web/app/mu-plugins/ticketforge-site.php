@@ -155,3 +155,195 @@ add_action(
 			. '#wpadminbar .ticketforge-env--development > .ab-item{background:#047857}</style>';
 	}
 );
+
+/*
+ * -----------------------------------------------------------------------------
+ * Public demo accounts (opt-in). Set DEMO_LOGINS in .env to shared logins, e.g.
+ *   DEMO_LOGINS="developer:tryme,reporter:tryme"
+ * and the site then:
+ *   - shows those logins to logged-out visitors (banner on the front end, message on the login page);
+ *   - locks those accounts: no profile page, no changes to their own user record (password, email,
+ *     name…), no password resets or application passwords. Administrators can still edit them.
+ * Unset (the default), nothing here does anything.
+ * -----------------------------------------------------------------------------
+ */
+
+/**
+ * Demo logins from DEMO_LOGINS, as login => password.
+ *
+ * @return array<string, string>
+ */
+function demo_logins(): array {
+	static $logins = null;
+	if ( null !== $logins ) {
+		return $logins;
+	}
+	$logins = [];
+	foreach ( explode( ',', (string) env( 'DEMO_LOGINS' ) ) as $item ) {
+		$parts    = array_map( 'trim', explode( ':', $item, 2 ) );
+		$login    = $parts[0];
+		$password = $parts[1] ?? '';
+		if ( '' !== $login && '' !== $password ) {
+			$logins[ $login ] = $password;
+		}
+	}
+	return $logins;
+}
+
+/**
+ * Is this (or the current) user one of the shared demo accounts?
+ *
+ * @param \WP_User|null $user User, or null for the current user.
+ */
+function is_demo_user( ?\WP_User $user = null ): bool {
+	$user ??= wp_get_current_user();
+	return $user->exists() && array_key_exists( $user->user_login, demo_logins() );
+}
+
+/**
+ * The "Try the demo" sentence with the logins, already escaped.
+ */
+function demo_notice_html(): string {
+	$pairs = [];
+	foreach ( demo_logins() as $login => $password ) {
+		$pairs[] = '<code>' . esc_html( $login ) . '</code> / <code>' . esc_html( $password ) . '</code>';
+	}
+	if ( [] === $pairs ) {
+		return '';
+	}
+	return sprintf(
+		/* translators: %s: demo logins, e.g. "developer / tryme or reporter / tryme". */
+		esc_html__( 'Try the demo: log in as %s. Demo data is reset every night.', 'ticketforge' ),
+		implode( ' ' . esc_html__( 'or', 'ticketforge' ) . ' ', $pairs )
+	);
+}
+
+// Banner at the top of every front-end page, for logged-out visitors.
+add_action(
+	'wp_body_open',
+	static function (): void {
+		$notice = demo_notice_html();
+		if ( '' === $notice || is_user_logged_in() ) {
+			return;
+		}
+		printf(
+			'<style>.ticketforge-demo{margin:0;padding:.6rem 1rem;text-align:center;font-size:.95rem;'
+			. 'background:var(--wp--preset--color--primary-soft,#e8ecfc);color:var(--wp--preset--color--contrast,#161a21);'
+			. 'border-bottom:1px solid var(--wp--preset--color--line,#e2e5ea)}'
+			. '.ticketforge-demo code{background:#fff;padding:.05em .35em;border-radius:3px}</style>'
+			. '<p class="ticketforge-demo" role="note">%1$s <a href="%2$s">%3$s</a></p>',
+			$notice, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in demo_notice_html().
+			esc_url( wp_login_url() ),
+			esc_html__( 'Log in', 'ticketforge' )
+		);
+	}
+);
+
+// The same logins above the login form.
+add_filter(
+	'login_message',
+	static function ( string $message ): string {
+		$notice = demo_notice_html();
+		return '' === $notice ? $message : $message . '<p class="message">' . $notice . '</p>';
+	}
+);
+
+// Demo accounts: no "Lost your password?" resets and no application passwords.
+add_filter(
+	'allow_password_reset',
+	static function ( $allow, int $user_id ) {
+		$user = get_userdata( $user_id );
+		return $user instanceof \WP_User && is_demo_user( $user ) ? false : $allow;
+	},
+	10,
+	2
+);
+add_filter(
+	'wp_is_application_passwords_available_for_user',
+	static fn ( bool $available, \WP_User $user ): bool => $available && ! is_demo_user( $user ),
+	10,
+	2
+);
+
+// Demo accounts: no profile page. Opening it sends them back to the site.
+add_action(
+	'admin_init',
+	static function (): void {
+		global $pagenow;
+		$own_user_edit = 'user-edit.php' === $pagenow
+			&& get_current_user_id() === absint( wp_unslash( $_GET['user_id'] ?? 0 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check.
+		if ( is_demo_user() && ( 'profile.php' === $pagenow || $own_user_edit ) ) {
+			wp_safe_redirect( home_url( '/' ) );
+			exit;
+		}
+	}
+);
+
+// ...and no links to it, in the admin menu or the toolbar.
+add_action(
+	'admin_menu',
+	static function (): void {
+		if ( is_demo_user() ) {
+			remove_menu_page( 'profile.php' );
+		}
+	},
+	999
+);
+add_action(
+	'admin_bar_menu',
+	static function ( WP_Admin_Bar $bar ): void {
+		if ( ! is_demo_user() ) {
+			return;
+		}
+		$bar->remove_node( 'edit-profile' );
+		$bar->remove_node( 'user-info' );
+		// Keep the name in the toolbar, without the link to the profile.
+		$account = $bar->get_node( 'my-account' );
+		if ( null !== $account ) {
+			$bar->add_node(
+				[
+					'id'   => 'my-account',
+					'href' => '',
+				]
+			);
+		}
+	},
+	999
+);
+
+/**
+ * Is a demo account trying to change its own user record?
+ *
+ * @param int $user_id User being changed.
+ */
+function is_demo_self_edit( int $user_id ): bool {
+	$user = get_userdata( $user_id );
+	return $user instanceof \WP_User && get_current_user_id() === $user_id && is_demo_user( $user );
+}
+
+// Demo accounts can't change anything about themselves: refused even if the profile form is posted directly...
+add_action(
+	'user_profile_update_errors',
+	static function ( \WP_Error $errors, bool $update, \stdClass $user ): void {
+		if ( $update && is_demo_self_edit( (int) $user->ID ) ) {
+			$errors->add( 'ticketforge_demo_locked', esc_html__( 'Demo accounts can\'t change their profile.', 'ticketforge' ) );
+		}
+	},
+	10,
+	3
+);
+
+// ...or sent through the REST API (/wp/v2/users/me and the rest of /wp/v2/users), refused before WordPress
+// runs the update. (An error from rest_pre_insert_user is not enough: WordPress ignores it.)
+add_filter(
+	'rest_request_before_callbacks',
+	static function ( $response, $handler, \WP_REST_Request $request ) {
+		unset( $handler );
+		if ( is_demo_user() && 'GET' !== $request->get_method() && str_starts_with( $request->get_route(), '/wp/v2/users' ) ) {
+			return new \WP_Error( 'ticketforge_demo_locked', __( 'Demo accounts can\'t change their profile.', 'ticketforge' ), [ 'status' => 403 ] );
+		}
+		return $response;
+	},
+	10,
+	3
+);
