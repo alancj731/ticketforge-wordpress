@@ -5,6 +5,7 @@
 	<!-- What to scan. Each new code location is added here as the project grows. -->
 	<file>config</file>
 	<file>web/app/mu-plugins/ticketforge-site.php</file>
+	<file>web/app/mu-plugins/ticketforge-login-limit.php</file>
 	<file>web/app/plugins/ticketforge</file>
 	<file>web/app/themes/ticketforge-theme</file>
 	<file>tests</file>
