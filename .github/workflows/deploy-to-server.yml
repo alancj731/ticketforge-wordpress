@@ -41,7 +41,7 @@ jobs:
       SSH_USER: ${{ vars.SSH_USER || 'deploy' }}
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/ticketforge' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Inputs are passed through environment variables, never pasted into the script
       # with ${{ }}, so a crafted tag can't inject shell commands. Then validated.
