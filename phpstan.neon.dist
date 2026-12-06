@@ -11,6 +11,7 @@ parameters:
   paths:
     - config
     - web/app/mu-plugins/ticketforge-site.php
+    - web/app/mu-plugins/ticketforge-login-limit.php
     - web/app/plugins/ticketforge/ticketforge.php
     - web/app/plugins/ticketforge/src
     - web/app/themes/ticketforge-theme/functions.php

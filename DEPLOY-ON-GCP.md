@@ -399,6 +399,30 @@ crontab lines, and delete the users (`wp user delete developer reporter --reassi
 Note: other demo visitors see what each one types. Tickets created in other projects by the demo accounts are not
 removed by the nightly reset.
 
+## 12. Security fixes after review
+
+**GitHub Actions pinned to commits.** Every third-party action in `.github/workflows/` is referenced by a full commit
+SHA with its version as a comment, e.g. `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`. A tag
+like `@v7` can be moved by whoever controls (or hijacks) that action's repository; a SHA cannot. Dependabot's weekly
+`github-actions` update bumps the SHA and the comment together. Pin new actions the same way:
+
+```bash
+gh api repos/<owner>/<action>/commits/<tag> --jq .sha
+```
+
+**Login attempts limited** (`web/app/mu-plugins/ticketforge-login-limit.php`). After 5 failed logins from one address
+within 15 minutes, that address can't log in for 15 minutes, even with the right password. It covers the login form
+and application passwords; XML-RPC is already blocked. The address is the one Caddy sees (checked on this server: real
+visitor IPs reach PHP, and a forged `X-Forwarded-For` is ignored). A successful login does not reset the count, because
+the public demo password would otherwise let anyone keep guessing the admin password. With Redis the count is atomic, so
+parallel guesses can't slip past the limit.
+
+Locked yourself out? Wait 15 minutes, or clear all locks (and the rest of the object cache) as `deploy`:
+
+```bash
+cd /opt/ticketforge && docker compose -f compose.prod.yml exec app wp cache flush
+```
+
 ## Gotchas met on the way
 
 - **The VM had two disks.** `instances describe --format='value(disks[0]...)'` shows only the boot disk; list all
