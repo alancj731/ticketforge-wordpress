@@ -52,7 +52,7 @@ services:
         condition: service_healthy
 
   db:
-    image: mariadb:11.8
+    image: mariadb:13.1
     environment:
       MARIADB_DATABASE: ${DB_NAME:-wordpress}
       MARIADB_USER: ${DB_USER:-wordpress}
