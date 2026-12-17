@@ -121,7 +121,7 @@ services:
   # Host networking lets the browser reach the site at the same URL you use
   # (http://localhost:8080), which WordPress needs because it redirects to WP_HOME.
   e2e:
-    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    image: mcr.microsoft.com/playwright:v1.66.0-noble
     profiles: ["tools"]
     network_mode: host
     ipc: host # Chromium needs more shared memory than Docker's default 64 MB.
